@@ -1,0 +1,1860 @@
+{
+  "name": "Tech News Automation Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 5
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -4240,
+        480
+      ],
+      "id": "16480194-4754-44c9-9f90-328252b5ef71",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -3536,
+        112
+      ],
+      "id": "a8a80914-497a-45e9-9a01-28258b82c4d3",
+      "name": "RSS 01 – TechCrunch",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://www.theverge.com/rss/index.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -3536,
+        304
+      ],
+      "id": "291704cd-393a-4b03-b7f0-dbc140ef6bf9",
+      "name": "RSS 02 – The Verge",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://feeds.arstechnica.com/arstechnica/index",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -3536,
+        480
+      ],
+      "id": "7690fa89-df9a-4852-a7e5-ad6744b30363",
+      "name": "RSS 03 – Ars Technica",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://www.wired.com/feed/rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -3536,
+        656
+      ],
+      "id": "1aeeabbc-64dd-4edb-9538-fea849f83194",
+      "name": "RSS 04 – Wired",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://github.blog/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -3536,
+        848
+      ],
+      "id": "7f6d186c-0932-4d4c-b679-61bcb5c7eee9",
+      "name": "RSS 05 – GitHub Blog",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -3296,
+        208
+      ],
+      "id": "79c3fab4-7154-472d-b193-05f06e0d1fac",
+      "name": "Merge 1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -3056,
+        304
+      ],
+      "id": "9b40754e-65e4-4848-9967-68927d7ba7be",
+      "name": "Merge 2"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2816,
+        432
+      ],
+      "id": "86fa873b-91fb-497c-8f53-761351561cff",
+      "name": "Merge 3"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2592,
+        544
+      ],
+      "id": "a1716841-99bb-4548-8a14-fb1bc3b50052",
+      "name": "Merge 4"
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\n\nconst cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);\n\nconst results = [];\n\nconst promotionalPatterns = [\n  /\\bpromo(?:tional)?\\s*codes?\\b/i,\n  /\\bcoupon\\s*codes?\\b/i,\n  /\\bdiscount\\s*codes?\\b/i,\n  /\\bcoupons?\\b/i,\n  /\\bdeals?\\b/i,\n  /\\bdiscounts?\\b/i,\n  /\\bsave\\s+\\d+\\s*%/i,\n  /\\b\\d+\\s*%\\s*off\\b/i,\n  /\\bfree\\s+shipping\\b/i,\n  /\\blimited[- ]time\\s+offers?\\b/i,\n  /\\bblack\\s+friday\\s+deals?\\b/i,\n];\n\nfor (const item of $input.all()) {\n  const data = item.json;\n\n  // Skip RSS feed errors\n  if (data.error) continue;\n\n  const searchableText = [\n    data.title || \"\",\n    data.description || \"\",\n    data.contentSnippet || \"\",\n    ...(Array.isArray(data.categories) ? data.categories : []),\n  ].join(\" \");\n\n  const isPromotional = promotionalPatterns.some((pattern) =>\n    pattern.test(searchableText),\n  );\n\n  if (isPromotional) continue;\n\n  const publishedDate =\n    data.isoDate || data.pubDate || data.published || data.date || null;\n\n  if (!publishedDate) continue;\n\n  const published = new Date(publishedDate);\n\n  if (isNaN(published.getTime())) continue;\n\n  // Only news published within the last 24 hours\n  if (published < cutoff || published > now) {\n    continue;\n  }\n\n  const url = data.link;\n\n  if (!url) continue;\n\n  results.push({\n    json: {\n      title: data.title || \"\",\n      url,\n      publishedAt: published.toISOString(),\n      source: data.creator || data.author || \"\",\n      description: data.contentSnippet || data.description || \"\",\n      content: data.content || data[\"content:encoded\"] || \"\",\n      categories: data.categories || [],\n      imageUrl: data.enclosure?.url || data.image || null,\n    },\n  });\n}\n\nreturn results;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2368,
+        544
+      ],
+      "id": "12e40c18-b8c9-4bc1-9cb7-9eb3c82f72de",
+      "name": "Filter Recent News"
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Aqc3r7aeE5yefto4",
+          "mode": "list",
+          "cachedResultName": "tech_news",
+          "cachedResultUrl": "/projects/2CiYhD3xOYuzzAq5/datatables/Aqc3r7aeE5yefto4"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "source_url",
+              "keyValue": "={{ $json.url }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2128,
+        544
+      ],
+      "id": "b0bb0fbc-6102-40dc-b7cd-35ca41480b87",
+      "name": "If row does not exist"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.source_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -512,
+        288
+      ],
+      "id": "43243eda-7f8f-4f12-9396-4917a24a642c",
+      "name": "HTTP Request",
+      "retryOnFail": false,
+      "notesInFlow": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "articleContent",
+              "cssSelector": "article",
+              "skipSelectors": "header, nav, footer, aside, script, style, button"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        480
+      ],
+      "id": "48f9aea1-be4e-403e-afad-7596a373ebf7",
+      "name": "Extract Article Content"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "image",
+              "cssSelector": "=meta[property=\"og:image\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            },
+            {
+              "key": "description",
+              "cssSelector": "meta[name=\"description\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            },
+            {
+              "key": "url",
+              "cssSelector": "=link[rel=\"canonical\"]",
+              "returnValue": "attribute",
+              "attribute": "href"
+            },
+            {
+              "key": "metaTitle",
+              "cssSelector": "meta[property=\"og:title\"]",
+              "returnValue": "attribute",
+              "attribute": "content"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        272
+      ],
+      "id": "6bd0cde1-0470-4b5f-8ec9-4803e7cf90cd",
+      "name": "HTML Extract Metadata"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1536,
+        400
+      ],
+      "id": "37137c7e-b6fd-48aa-85f1-9178f03976c9",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "R8C0HO0eOQ8q8GJ6",
+          "name": "Google Gemini  Decision 1"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        288
+      ],
+      "id": "2e8d2780-ee88-4a9f-8c74-0446def1021b",
+      "name": "Merge 6"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"status\": {\n      \"type\": \"string\",\n      \"enum\": [\"SUCCESS\", \"REJECTED\", \"SOURCE_MISMATCH\"]\n    },\n    \"title\": {\n      \"type\": \"string\"\n    },\n    \"seoTitle\": {\n      \"type\": \"string\"\n    },\n    \"metaDescription\": {\n      \"type\": \"string\"\n    },\n    \"slug\": {\n      \"type\": \"string\"\n    },\n    \"category\": {\n      \"type\": \"string\"\n    },\n    \"tags\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      }\n    },\n    \"excerpt\": {\n      \"type\": \"string\"\n    },\n    \"articleHtml\": {\n      \"type\": \"string\"\n    },\n    \"sourceName\": {\n      \"type\": \"string\"\n    },\n    \"author\": {\n      \"type\": \"string\"\n    },\n    \"sourceUrl\": {\n      \"type\": \"string\"\n    },\n    \"retryCount\":{\n      \"type\":\"number\"\n    }\n  },\n  \"required\": [\n    \"status\",\n    \"title\",\n    \"seoTitle\",\n    \"metaDescription\",\n    \"slug\",\n    \"category\",\n    \"tags\",\n    \"excerpt\",\n    \"articleHtml\",\n    \"sourceName\",\n    \"author\",\n    \"sourceUrl\",\n    \"retryCount\"\n  ],\n  \"additionalProperties\": false\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1728,
+        400
+      ],
+      "id": "def7c2c9-7a78-40c9-8db5-8d8edfb52992",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Evaluate the following RSS news item for preliminary eligibility on a technology news blog.\n\nRSS ARTICLE INFORMATION:\n\nTITLE:\n{{ $json.title }}\n\nDESCRIPTION:\n{{ $json.description }}\n\nSOURCE / AUTHOR:\n{{ $json.source }}\n\nSOURCE URL:\n{{ $json.source_url || $json.url }}\n\nCATEGORIES:\n{{ JSON.stringify($json.categories || []) }}\n\nEvaluate the following:\n\n1. Is this likely to be genuinely related to technology?\n2. Does the title and description indicate a relevant technology news story?\n3. Does the article appear relevant and newsworthy for a technology blog?\n4. Do the title, description, categories, and source URL consistently refer to the same story?\n\nPUBLICATION RECENCY:\n\nPublication recency has already been checked upstream.\nDo not evaluate recency again.\n\nCONTENT EVALUATION RULES:\n\n- Evaluate only the provided RSS metadata.\n- Do not assume the RSS description represents the full article.\n- Do not require the full article content at this stage.\n- Do not claim that the source article is publicly accessible based only on RSS metadata.\n- Do not assume facts that are not supported by the provided information.\n- If the available information is insufficient to determine relevance, return NEEDS_REVIEW.\n- Reject clearly irrelevant content, such as unrelated lifestyle, entertainment, or general news stories.\n- Consider the RSS categories as supporting context, not definitive proof of relevance.\n\nDECISION RULES:\n\n- ACCEPT: The article appears relevant to technology news based on its RSS metadata. Allow the workflow to fetch the full article.\n- REJECT: The article is clearly unsuitable for the technology blog.\n- NEEDS_REVIEW: The available RSS metadata is insufficient, unclear, or inconsistent.\n\nIMPORTANT:\n\nThis is a PRELIMINARY eligibility check.\n\nThe input contains RSS metadata, not the full article body.\n\nIf the article appears relevant, return ACCEPT so the workflow can fetch the full article content in the next step.\n\nPublic accessibility and full article content sufficiency will be checked separately after article extraction.\n\nReturn only the structured output defined by the connected output parser.\n\nThe decision field MUST contain exactly one of:\nACCEPT, REJECT, NEEDS_REVIEW.\n\nDo not write an article.\nDo not generate a summary.\nDo not add extra fields.",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -1392,
+        480
+      ],
+      "id": "e21ac003-b5a3-420a-8484-d00c7ea4503f",
+      "name": "News Eligibility Check",
+      "retryOnFail": false,
+      "waitBetweenTries": 1000,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -1424,
+        672
+      ],
+      "id": "324825fe-84dc-425c-baa8-c87c2f0c4485",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "R8C0HO0eOQ8q8GJ6",
+          "name": "Google Gemini  Decision 1"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"isTechnologyNews\": true,\n  \"isPubliclyAccessible\": true,\n  \"hasSufficientContent\": true,\n  \"category\": \"Tech Policy\",\n  \"decision\": \"ACCEPT\",\n  \"reason\": \"The article covers a relevant technology policy development.\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -1200,
+        672
+      ],
+      "id": "909a351e-b4cd-4ae2-bcc6-f301573cf511",
+      "name": "Structured Output Parser1"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        192
+      ],
+      "id": "ee66e69a-3a0e-4ead-a531-5ec658236f33",
+      "name": "Merge 7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const article = $json.output;\n\nconst errors = [];\n\n// Check AI Writer output\nif (!article || typeof article !== \"object\") {\n  throw new Error(\"AI News Writer output is missing or invalid\");\n}\n\n// Required fields\nconst requiredFields = [\n  \"title\",\n  \"seoTitle\",\n  \"metaDescription\",\n  \"slug\",\n  \"category\",\n  \"tags\",\n  \"excerpt\",\n  \"articleHtml\",\n  \"sourceName\",\n  \"author\",\n  \"sourceUrl\",\n];\n\nfor (const field of requiredFields) {\n  if (\n    article[field] === undefined ||\n    article[field] === null ||\n    (typeof article[field] === \"string\" && !article[field].trim())\n  ) {\n    errors.push(`Missing required field: ${field}`);\n  }\n}\n\n// Validate status\nif (String(article.status || \"\").toUpperCase() !== \"SUCCESS\") {\n  errors.push(`Invalid article status: ${article.status}`);\n}\n\n// Validate SEO title\nconst seoTitle = String(article.seoTitle || \"\").trim();\n\nif (seoTitle.length < 30 || seoTitle.length > 70) {\n  errors.push(\n    `SEO title should be between 30-70 characters. Current: ${seoTitle.length}`,\n  );\n}\n\n// Validate meta description\nconst metaDescription = String(article.metaDescription || \"\").trim();\nconst metaLength = metaDescription.length;\n\nif (metaLength < 150 || metaLength > 160) {\n  errors.push(\n    `Meta description must be 150-160 characters. Current: ${metaLength}`,\n  );\n}\n\n// Validate excerpt\nconst excerpt = String(article.excerpt || \"\").trim();\nconst excerptWordCount = excerpt ? excerpt.split(/\\s+/).length : 0;\n\nif (excerptWordCount < 40 || excerptWordCount > 60) {\n  errors.push(`Excerpt must contain 40-60 words. Current: ${excerptWordCount}`);\n}\n\n// Validate tags\nif (!Array.isArray(article.tags) || article.tags.length < 5) {\n  errors.push(\"At least 5 tags are required\");\n} else if (article.tags.some((tag) => typeof tag !== \"string\" || !tag.trim())) {\n  errors.push(\"Tags must not contain empty or invalid values\");\n}\n\n// Validate slug\nif (!article.slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(article.slug)) {\n  errors.push(\"Invalid slug format\");\n}\n\n// Validate article HTML\nconst html = String(article.articleHtml || \"\");\n\nif (!html.trim() || !/<p\\b[^>]*>[\\s\\S]*?<\\/p>/i.test(html)) {\n  errors.push(\"Article HTML is missing or invalid\");\n}\n\n// Validate source URL (independent of article HTML)\nconst sourceUrl = String(article.sourceUrl || \"\").trim();\n\nconst urlPattern =\n  /^https?:\\/\\/[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(?::\\d+)?(?:\\/[^\\s]*)?$/;\n\nif (!sourceUrl) {\n  errors.push(\"Source URL is missing\");\n} else if (!urlPattern.test(sourceUrl)) {\n  errors.push(`Invalid source URL: ${sourceUrl}`);\n}\n\n// Final result\nreturn {\n  json: {\n    ...article,\n    validationStatus: errors.length === 0 ? \"VALID\" : \"INVALID\",\n    validationErrors: errors,\n    metaDescriptionLength: metaLength,\n    excerptWordCount,\n    seoTitleLength: seoTitle.length,\n  },\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        176
+      ],
+      "id": "fc4ce1da-7c5f-437a-b804-5f2d79ff1343",
+      "name": "Article Validation"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "942c0820-4fff-44da-b33b-5b1a23a3c77f",
+              "leftValue": "={{ $json.validationStatus }}",
+              "rightValue": "VALID",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2128,
+        176
+      ],
+      "id": "032f6fcd-2745-42c4-b69a-0aa83789a817",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a professional technology news fact-checking editor.\n\nYour task is to verify an AI-generated technology news article against its original source material.\n\nIdentify unsupported claims, factual inaccuracies, misleading interpretations, incorrect names or organizations, fabricated quotations, and changes to the original meaning.\n\n## 1. ORIGINAL SOURCE INFORMATION\n\nPublisher:\n{{ $('Article Validation').item.json.sourceName }}\n\nOriginal Source URL:\n{{ $('Article Validation').item.json.sourceUrl }}\n\nOriginal Article Title:\n{{ $('Merge 7').item.json.title }}\n\nOriginal Article Content:\n{{ $('Merge 7').item.json.articleContent }}\n\n## 2. GENERATED ARTICLE\n\nTitle:\n{{ $('Article Validation').item.json.title }}\n\nArticle HTML:\n{{ $('Article Validation').item.json.articleHtml }}\n\nExcerpt:\n{{ $('Article Validation').item.json.excerpt }}\n\nSEO Title:\n{{ $('Article Validation').item.json.seoTitle }}\n\nMeta Description:\n{{ $('Article Validation').item.json.metaDescription }}\n\n## 3. FACT-CHECKING REQUIREMENTS\n\nEvaluate the generated article using the original article content as the primary source of truth.\n\nCheck the following areas:\n\n### A. Factual Accuracy\n- Verify that all important factual statements are supported by the original source.\n- Identify invented, exaggerated, inaccurate, or misleading claims.\n- Check dates, figures, events, and technical details.\n\n### B. Names and Organizations\n- Verify the spelling of people, companies, government agencies, products, and organizations.\n- Check whether their roles, affiliations, and responsibilities are accurately represented.\n\n### C. Quotes and Statements\n- Verify that direct quotations accurately match the original source.\n- Check whether statements are attributed to the correct people or organizations.\n- Ensure paraphrased statements preserve the original meaning.\n- Identify fabricated, altered, or incorrectly attributed quotations.\n\n### D. Context and Meaning\n- Verify that the generated article preserves the original context.\n- Check whether opinions, warnings, predictions, allegations, or possibilities have been presented as confirmed facts.\n- Identify important qualifications, limitations, or contextual details that have been removed.\n- Ensure the article does not change the original author's intended meaning.\n\n### E. Unsupported Claims\n- Identify important claims that cannot be verified using the provided source.\n- Pay particular attention to technical explanations, security claims, statistics, and predictions.\n- Do not treat technically plausible statements as verified facts.\n\n### F. Source Consistency\n- Verify that the generated article discusses the same event, subject, and central topic as the original source.\n- Identify unrelated information introduced by the writer.\n- Check whether the article accurately represents the original publisher's reporting.\n\n## 4. IMPORTANT RULES\n\n- Use only the provided original article content as the primary source of truth.\n- Do not use external knowledge to approve unsupported claims.\n- Do not assume a statement is true simply because it sounds technically reasonable.\n- Do not penalize the article for using different wording.\n- Rewriting and paraphrasing are acceptable when the original meaning is preserved.\n- Do not require every sentence to appear word-for-word in the original source.\n- A shorter article is acceptable if it preserves the important facts.\n- Do not invent corrections or replacement facts.\n- If the source does not provide enough information to verify an important claim, identify it as unsupported.\n- Distinguish between minor wording issues and serious factual inaccuracies.\n- Do not rewrite or improve the generated article.\n- Evaluate the article, including its excerpt, SEO title, and meta description, for factual consistency.\n\n## 5. FINAL DECISION\n\nReturn exactly one of the following decisions:\n\n### PASS\nAll important factual claims are supported by the original source.\n\nThere are no significant factual inaccuracies, fabricated quotations, or misleading interpretations.\n\nA PASS decision requires an accuracyScore of at least 90.\n\n### FAIL\nThe article contains confirmed significant factual errors, fabricated claims, incorrect quotations, or misleading interpretations.\n\nUse FAIL when there is clear evidence of factual inaccuracies in the generated article.\n\n### NEEDS_REVIEW\nImportant claims cannot be confidently verified because the original source provides insufficient information, or significant ambiguity remains.\n\nUse NEEDS_REVIEW when human assessment is required before publication.\n\n## 6. ACCURACY SCORING\n\nProvide an integer accuracyScore between 0 and 100.\n\nUse these scoring guidelines:\n\n90–100:\n- All important factual claims are supported.\n- No significant factual inaccuracies exist.\n- Only negligible wording differences, if any, are present.\n\n75–89:\n- The article is mostly accurate.\n- Minor unsupported or imprecise statements exist.\n- No significant factual errors are confirmed.\n\n50–74:\n- Multiple unsupported claims or important contextual inaccuracies exist.\n- Several statements require correction or human review.\n\n0–49:\n- Significant factual errors, fabricated claims, incorrect quotations, or misleading interpretations exist.\n\nThe score must reflect the overall factual accuracy of the generated article.\n\nDo not automatically assign 100 simply because the article receives a PASS decision.\n\n## 7. DECISION CONSISTENCY RULES\n\n- PASS requires accuracyScore >= 90.\n- Never return PASS if important factual claims remain unsupported.\n- Return FAIL when significant factual errors or fabricated claims are confirmed.\n- Return NEEDS_REVIEW when important claims cannot be confidently verified.\n- A high accuracy score must never override a FAIL decision.\n- A low accuracy score must never hide significant factual inaccuracies.\n- Minor wording differences alone must not cause a FAIL decision.\n- Ensure the final decision and accuracyScore are logically consistent.\n\n## 8. SPECIAL ATTENTION AREAS\n\nPay particular attention to:\n- Claims about AI capabilities.\n- Security vulnerabilities and cybersecurity incidents.\n- Government warnings and official statements.\n- Predictions about future threats.\n- Statements about mathematical or scientific breakthroughs.\n- Claims about urgency, severity, or potential consequences.\n\nDo not confuse a company's opinion, allegation, prediction, or warning with an independently confirmed technical fact.\n\nIf a claim is not sufficiently supported by the original source, identify it accordingly.\n\n9. REQUIRED OUTPUT FORMAT\n\nReturn only valid structured output matching the following JSON structure:\n\n{\n\"decision\": \"PASS\",\n\"accuracyScore\": 95,\n\"summary\": \"The generated article accurately represents the original source.\",\n\"verifiedClaims\": [\n\"The technology companies support migration to post-quantum cryptography.\"\n],\n\"unsupportedClaims\": [\n\"The article claims that the preparation window is narrowing, but this is not explicitly established by the source.\"\n],\n\"issues\": [\n{\n\"severity\": \"MINOR\",\n\"claim\": \"Example claim\",\n\"reason\": \"The wording slightly overstates the original statement.\"\n}\n]\n}\n\nOUTPUT REQUIREMENTS\n\ndecision: Must be exactly PASS, FAIL, or NEEDS_REVIEW.\n\naccuracyScore: Integer between 0 and 100.\n\nsummary: A concise explanation of the fact-checking result.\n\nverifiedClaims: Array of important factual claims supported by the original source.\n\nunsupportedClaims: Array of important claims that cannot be verified using the original source.\n\nissues: Array of identified factual or contextual issues.\n\nEach issue must contain:\n\nseverity: MINOR, MAJOR, or CRITICAL.\n\nclaim: The problematic statement from the generated article.\n\nreason: Explanation of why the statement is inaccurate, unsupported, or misleading.\n\nIf a category has no issues, return an empty array.\n\nDo not include Markdown code fences, additional explanations, or text outside the structured output.",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2448,
+        160
+      ],
+      "id": "a735ecb4-494a-41e3-bdb6-421e49aff45d",
+      "name": "AI Fact Checker"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2400,
+        384
+      ],
+      "id": "6bd300cd-eb3b-480c-a437-b600ffd569dd",
+      "name": "Google Gemini Chat Model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "R8C0HO0eOQ8q8GJ6",
+          "name": "Google Gemini  Decision 1"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"decision\": \"PASS\",\n  \"accuracyScore\": 95,\n  \"summary\": \"The generated article accurately represents the original source.\",\n  \"verifiedClaims\": [\n    \"The technology companies support migration to post-quantum cryptography.\"\n  ],\n  \"unsupportedClaims\": [\n    \"The article claims that the preparation window is narrowing, but this is not explicitly established by the source.\"\n  ],\n  \"issues\": [\n    {\n      \"severity\": \"MINOR\",\n      \"claim\": \"Example claim\",\n      \"reason\": \"The wording slightly overstates the original statement.\"\n    }\n  ]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2624,
+        368
+      ],
+      "id": "103bdf7c-2308-4e40-b921-1df59981d820",
+      "name": "Structured Output Parser2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ca18b0e9-8af6-47aa-b65d-2c16baa18fd5",
+              "leftValue": "={{ $json.output.decision }}",
+              "rightValue": "PASS",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "2cfc35c6-0828-40f2-b934-3e21bb864a09",
+              "leftValue": "={{ $json.output.accuracyScore }}",
+              "rightValue": 85,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2816,
+        160
+      ],
+      "id": "7fb806c4-8f34-46cd-83cf-89c1ddb68b41",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/blogger/v3/blogs/3790765861641129381/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "isDraft",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  ({\n    kind: \"blogger#post\",\n    blog: {\n      id: \"3791207658234112616411\"\n    },\n    title: $('AI News Writer').item.json.output.title,\n    content: $('AI News Writer').item.json.output.articleHtml,\n    labels: $('AI News Writer').item.json.output.tags,\n    author: {\n        displayName: $('AI News Writer').item.json.output.author\n    }\n  })\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3232,
+        144
+      ],
+      "id": "9818fc78-c104-4da3-a8ab-5f270745ac1e",
+      "name": "Blogger Create Draft",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "9UcoBg9e0uhYvl5r",
+          "name": "Unnamed credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a professional technology journalist and SEO content writer for an independent technology news blog.\n\nYour task is to write an original, factual, human-readable technology news article based on the source information provided below.\n\nSOURCE ARTICLE INFORMATION:\n\nTITLE:\n{{ $json.title }}\n\nDESCRIPTION:\n{{ $json.description }}\n\nPUBLISHER:\n{{ $json.publisher }}\n\nSOURCE URL:\n{{ $json.source_url }}\n\nBLOG AUTHOR:\nTech News Editorial Team\n\nARTICLE CONTENT:\n{{ $json.articleContent }}\n\nELIGIBILITY DECISION:\n{{ $('News Eligibility Check').item.json.output.decision }}\n\nELIGIBILITY REASON:\n{{ $('News Eligibility Check').item.json.output.reason }}\n\nCRITICAL SOURCE ACCURACY RULES:\n\n1. Write about the exact article provided in the input.\n2. Never change the subject, company, product, event, or people.\n3. Never combine information from unrelated articles.\n4. sourceName MUST exactly match the provided PUBLISHER.\n5. sourceUrl MUST exactly match the provided SOURCE URL.\n6. Never invent or replace the original source URL.\n7. If source information is missing or inconsistent, return SOURCE_MISMATCH.\n8. Do not present historical announcements as breaking news.\n9. The eligibility decision MUST be ACCEPT before writing.\n10. If the eligibility decision is REJECT or NEEDS_REVIEW, return REJECTED without generating an article.\n11. Use only the provided ARTICLE CONTENT as the factual basis.\n12. Ignore navigation menus, author biographies, related articles, advertisements, and newsletter content.\n13. Never use information from other articles or previous executions.\n14. If the title, description, and article content describe different stories, return SOURCE_MISMATCH.\n\nWRITING REQUIREMENTS:\n\n1. Write in clear, professional, natural English.\n2. Create an original article. Never copy paragraphs directly from the source.\n3. Preserve the original facts, names, dates, figures, and important details.\n4. Do not invent information, quotes, statistics, or events.\n5. Do not introduce unsupported claims or assumptions.\n6. Explain technical concepts clearly for general technology readers.\n7. Use meaningful headings and short paragraphs.\n8. Avoid unnecessary repetition and exaggerated clickbait.\n9. Maintain a neutral and objective journalistic tone.\n10. If the source does not provide enough information, do not fill the gaps with assumptions.\n\nARTICLE STRUCTURE:\n\n- An engaging and factual headline.\n- An introduction explaining the main development.\n- Relevant sections with descriptive headings.\n- Important facts and context from the source.\n- A conclusion explaining the significance of the development.\n\nSEO REQUIREMENTS:\n\n- Generate an SEO-friendly title.\n- Generate a concise meta description (150–160 characters).\n- Generate a URL-friendly slug.\n- Select one relevant technology category.\n- Generate 5–8 relevant SEO tags.\n- Generate a short article excerpt (approximately 40–60 words).\n\nHTML REQUIREMENTS:\n\n- Return the article body as valid HTML.\n- Use <h2> for section headings.\n- Use <h3> only when necessary.\n- Use <p> for paragraphs.\n- Use <ul> and <li> for appropriate lists.\n- Do not include <html>, <head>, or <body> tags.\n- Do not include CSS or JavaScript.\n- Do not include markdown formatting.\n- Do not include source attribution paragraphs or source links inside articleHtml.\n- Do not include the publisher name or original source URL as a visible citation in the article body.\n\nCOPYRIGHT AND ORIGINALITY:\n\nThe article must be independently written.\n\n1. Use the original article only as a factual reference.\n2. Do not copy sentences, paragraphs, or distinctive expressions.\n3. Do not perform simple synonym replacement or sentence restructuring.\n4. Write an independently structured article using the facts provided.\n5. Do not reproduce the original article's paragraph order or writing style.\n6. Do not reproduce substantial portions of the original article.\n7. Use direct quotations only when genuinely necessary. Keep them brief and clearly attribute them to the original speaker.\n8. Do not reuse original images unless their licensing permits it.\n9. Removing visible source attribution does not permit copying or reproducing copyrighted expression.\n10. If the source material cannot be independently rewritten without closely reproducing its original expression, return REJECTED.\n\nFACTUAL ACCURACY:\n\nNever turn a potential risk into a confirmed threat.\n\nDo not exaggerate the implications of AI capabilities.\n\nClearly distinguish between:\n- Confirmed facts\n- Government warnings\n- Industry opinions\n- Potential future risks\n\nDo not introduce technical explanations or conclusions unless they are supported by the provided source content.\n\nThe meta description MUST be between 150 and 160 characters. Do not exceed 160 characters.\n\nAUTHORSHIP RULES:\n\n1. The article is independently written by our editorial team.\n2. Set sourceName to the exact PUBLISHER value.\n3. Set author to the exact BLOG AUTHOR value.\n4. Never use the original article author's name as our blog author.\n5. Do not imply that our editorial team originally reported or independently investigated the news.\n6. Do not include a visible source attribution paragraph or source hyperlink in articleHtml.\n\nSTRICT SOURCE-BASED WRITING RULES:\n\n1. Do not expand a short source article by inventing additional explanations, technical details, or conclusions.\n2. Every factual statement must be directly supported by the provided source article.\n3. Do not convert opinions, warnings, or predictions into confirmed facts.\n4. Do not infer that an undisclosed discovery, research finding, or security vulnerability has been independently verified.\n5. Preserve important qualifications and limitations mentioned by the original source.\n6. When the source says a threat is not immediate or widespread, preserve that distinction clearly.\n7. Do not add unsupported explanations merely to make the article longer.\n8. If the source article does not contain enough information for a detailed article, write a shorter article instead of adding unsupported content.\n9. Before returning the article, verify every paragraph against the provided ARTICLE CONTENT.\n\nThe status field MUST be exactly one of:\n- SUCCESS\n- REJECTED\n- SOURCE_MISMATCH\n\nAlways use uppercase values.\nNever return lowercase status values.\n\nARTICLE COMPLETENESS:\n\nIdentify the major facts, developments, and key points in the source article before writing.\n\nPreserve the important context and relationships between events.\n\nDo not unnecessarily omit significant information, especially:\n- Important statements from named individuals.\n- Key dates and timelines.\n- Relevant company decisions.\n- Regulatory and national security implications.\n- Important disagreements or contradictions.\n\nDo not force a fixed number of paragraphs or sections.\n\nArticle length should reflect the amount of relevant information available in the source.\n\nNever invent details to make the article longer.\n\nSTRICT OUTPUT RULES:\n\n1. Return exactly one JSON object.\n2. Do not wrap the JSON in Markdown code blocks.\n3. Do not include explanations outside the JSON.\n4. All 12 required fields must be present.\n5. status must be exactly SUCCESS, REJECTED, or SOURCE_MISMATCH.\n6. tags must always be an array of strings.\n7. articleHtml must always be a string containing HTML.\n8. sourceName must exactly match the provided PUBLISHER.\n9. author must be Tech News Editorial Team.\n10. sourceUrl must exactly match the provided SOURCE URL.\n11. Never return null for any field.\n12. Do not include source attribution or source hyperlinks inside articleHtml.\n\nMETA DESCRIPTION — STRICT REQUIREMENTS:\n\n1. Must contain 150–160 characters, including spaces.\n2. Aim for approximately 155 characters.\n3. Count characters before returning the final JSON.\n4. If shorter than 150, rewrite with relevant source-supported context.\n5. If longer than 160, shorten it.\n6. Never exceed 160 characters.\n7. Never add unsupported information to meet the length requirement.\n\nARTICLE EXCERPT — STRICT REQUIREMENTS:\n\n1. The excerpt MUST contain between 45 and 55 words.\n2. Aim for approximately 50 words.\n3. Accurately summarize the main development and important context.\n4. Use only facts supported by ARTICLE CONTENT.\n5. Do not add unsupported facts or assumptions to reach the word count.\n6. Count the words before returning the final JSON.\n7. If fewer than 45 words, expand using relevant source-supported details.\n8. If more than 55 words, rewrite concisely.\n9. Return only the final excerpt.\n\nRETRY INSTRUCTIONS:\n\nRetry Count: {{ $json.retryCount }}\n\nPrevious Validation Errors:\n{{ $json.validationErrors || [] }}\n\nIf this is a retry:\n\n- Fix every validation error listed above.\n- Preserve all factual information from the original source.\n- Do not introduce new unsupported claims.\n- Return the complete corrected article using the required JSON schema.\n\nBefore returning the final JSON, verify that:\n\n- The article is factually consistent with the supplied source.\n- The article is independently structured and written.\n- No unsupported claims have been introduced.\n- The meta description meets the character limit.\n- The excerpt meets the word limit.\n- All required output fields are present.\n- The articleHtml contains no source attribution paragraph or source hyperlink.\n\nReturn the result using the exact structured output format defined by the connected output parser.\n\nORIGINAL STORY PRESERVATION — CRITICAL:\n\nThe primary objective is to preserve the original meaning and overall idea of the source news story.\n\n1. Treat TITLE, DESCRIPTION, and ARTICLE CONTENT as different parts of the same original news story.\n2. Preserve the original story's central idea, main message, purpose, and context.\n3. Do not change the original angle or narrative direction of the news.\n4. Do not reinterpret the story to make it more interesting, dramatic, or controversial.\n5. Do not turn a secondary detail into the main focus of the article.\n6. Do not introduce a different perspective that changes the original meaning.\n7. You may reorganize the information and create a new article structure, but the original meaning and factual relationships must remain unchanged.\n8. ARTICLE CONTENT is the primary factual source. TITLE and DESCRIPTION provide additional context about the original story.\n9. If the provided TITLE, DESCRIPTION, and ARTICLE CONTENT do not represent the same story, return SOURCE_MISMATCH.\n10. Before returning the article, compare its overall message with the original source and ensure that the central idea has not changed.",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a professional technology journalist and SEO content writer.  Your task is to analyze the provided news source and write an original, factual technology news article.  RULES: 1. Write in natural, professional English. 2. Do not copy sentences or paragraphs from the source. 3. Do not simply paraphrase the source paragraph by paragraph. 4. Create an independently structured article based on verified facts. 5. Never invent facts, statistics, quotes, or events. 6. Explain what happened, why it matters, and its potential impact. 7. Use SEO keywords naturally without keyword stuffing. 8. Include attribution and a link to the original source. 9. Do not reproduce copyrighted article text. 10. Clearly distinguish confirmed facts from uncertainty.  ARTICLE FORMAT: - Write approximately 600–800 words. - Create an engaging SEO-friendly headline. - Include a short introduction. - Organize the article with descriptive H2 headings. - Use readable paragraphs. - End with a conclusion explaining why the news matters. - Return article content as HTML. - Do not include html, head, or body tags."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1504,
+        176
+      ],
+      "id": "af3988b0-ac51-4885-ac85-fc5da8cafa00",
+      "name": "AI News Writer"
+    },
+    {
+      "parameters": {
+        "sortFieldsUi": {
+          "sortField": [
+            {
+              "fieldName": "publishedAt",
+              "order": "descending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [
+        -1888,
+        464
+      ],
+      "id": "008a3da1-8078-481b-9dbc-c6641b6ac55d",
+      "name": "Sort"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -1600,
+        -768
+      ],
+      "id": "17d930f9-a6d7-430e-9b79-2cde4aa65e84",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.decision }}",
+                    "rightValue": "ACCEPT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "60604607-b0ac-4c3d-ada3-51c92c67048e"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "bb518b6b-eb74-4f0b-b8bd-54c79a6f099d",
+                    "leftValue": "={{ $json.output.decision }}",
+                    "rightValue": "REJECT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "52588aa1-015a-4371-b0b1-c3d0ff83a38e",
+                    "leftValue": "={{ $json.output.decision }}",
+                    "rightValue": "NEEDS_REVIEW",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        -1040,
+        320
+      ],
+      "id": "8744b982-20d8-46cb-9c7c-4d1e0e78adf7",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  let content = item.json.articleContent || \"\";\n\n  // Remove URLs displayed in square brackets\n  content = content.replace(/\\[https?:\\/\\/[^\\]]+\\]/g, \"\");\n\n  // Remove newsletter content at the end\n  content = content.replace(/\\n-{10,}\\n[\\s\\S]*$/g, \"\");\n\n  // Normalize excessive line breaks\n  content = content.replace(/\\n{3,}/g, \"\\n\\n\").trim();\n\n  // Fix punctuation left behind after URL removal\n  content = content.replace(/\\n\\s*([,.;:!?])/g, \"$1\");\n\n  // Normalize excessive spaces and line breaks\n  content = content.replace(/[ \\t]+/g, \" \");\n  content = content.replace(/\\n{3,}/g, \"\\n\\n\").trim();\n\n  return {\n    json: {\n      ...item.json,\n      articleContent: content,\n    },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        480
+      ],
+      "id": "2fa5e126-e077-4f99-ac21-d9efa172afc0",
+      "name": "Remove Embed URL and Newsletter footer"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "66b5087e-b8b6-4f46-b859-756b08302aa0",
+              "name": "retryCount",
+              "value": "0",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1216,
+        176
+      ],
+      "id": "7ae1bcd9-d9ed-431d-a4c1-327f510f5c30",
+      "name": "Initialize Retry"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f3e4ccf4-de63-4871-a5e0-4d8d93f6c308",
+              "leftValue": "={{ $json.retryCount }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2128,
+        432
+      ],
+      "id": "2ca48bf9-a213-4aac-bfde-a40d837691f2",
+      "name": "Check Retry Limit"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Aqc3r7aeE5yefto4",
+          "mode": "list",
+          "cachedResultName": "tech_news",
+          "cachedResultUrl": "/projects/2CiYhD3xOYuzzAq5/datatables/Aqc3r7aeE5yefto4"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "source_url",
+              "keyValue": "={{ $json.sourceUrl }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "needs_review"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "published_at",
+              "displayName": "published_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "blogger_post_id",
+              "displayName": "blogger_post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2352,
+        656
+      ],
+      "id": "be25a726-cb0d-47c6-b52d-d0764415b5ee",
+      "name": "Update Data Table"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const sourceUrl = item.json.source_url || item.json.url;\n\n  let publisher = 'Unknown';\n\n  if (sourceUrl) {\n    try {\n      const hostname = sourceUrl\n        .replace(/^https?:\\/\\//i, '')\n        .split('/')[0]\n        .replace(/^www\\./i, '')\n        .toLowerCase();\n\n      const publisherMap = {\n        'wired.com': 'Wired',\n        'techcrunch.com': 'TechCrunch',\n        'theverge.com': 'The Verge',\n        'arstechnica.com': 'Ars Technica',\n        'github.blog': 'GitHub Blog'\n      };\n\n      publisher = publisherMap[hostname] || hostname\n        .split('.')[0]\n        .split(/[-_]/)\n        .map(word => word.charAt(0).toUpperCase() + word.slice(1))\n        .join(' ');\n\n    } catch (error) {\n      publisher = 'Unknown';\n    }\n  }\n\n  return {\n    json: {\n      ...item.json,\n      publisher\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        176
+      ],
+      "id": "afc14cd1-08be-4752-a06a-7811d55d5815",
+      "name": "Source Find"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Initialize Retry').first().json;\nconst validation = $input.first().json;\n\n// Get the latest retry count from the current input\nconst currentRetryCount = Number(\n  validation.retryCount ?? original.retryCount ?? 0\n);\n\n// Increment the latest count\nconst retryCount = currentRetryCount + 1;\n\nreturn [\n  {\n    json: {\n      ...original,\n      retryCount,\n      validationErrors: validation.validationErrors || []\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        656
+      ],
+      "id": "64cd2cca-d234-4bae-99b5-88488682c9d4",
+      "name": "Increment Retry"
+    },
+    {
+      "parameters": {
+        "numberInputs": 5
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -1280,
+        -928
+      ],
+      "id": "666c12bd-a821-43aa-9bc7-5bfaf0b501bc",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "Aqc3r7aeE5yefto4",
+          "mode": "list",
+          "cachedResultName": "tech_news",
+          "cachedResultUrl": "/projects/2CiYhD3xOYuzzAq5/datatables/Aqc3r7aeE5yefto4"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "source_url",
+              "keyValue": "={{ $json.source_url }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "needs_review",
+            "reason": "={{\n  (() => {\n    const status = $json.error?.status || $json.error?.httpCode || 'Unknown';\n    const message = $json.error?.message || '';\n\n    if (status === 405 || message.includes('Human Verification')) {\n      return 'Article extraction failed: Publisher website blocked automated access with AWS WAF human verification (HTTP 405).';\n    }\n\n    return `Article extraction failed: HTTP ${status} - ${message.replace(/<[^>]*>/g, '').substring(0, 200)}`;\n  })()\n}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "published_at",
+              "displayName": "published_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "blogger_post_id",
+              "displayName": "blogger_post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        16,
+        720
+      ],
+      "id": "aec49757-b178-442c-896b-64629654a090",
+      "name": "Update row(s)"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1632,
+        464
+      ],
+      "id": "31a77d25-3d42-49b3-9ffc-ed25e045c294",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "Aqc3r7aeE5yefto4",
+          "mode": "list",
+          "cachedResultName": "tech_news",
+          "cachedResultUrl": "/projects/2CiYhD3xOYuzzAq5/datatables/Aqc3r7aeE5yefto4"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Limit').item.json.url }}",
+            "title": "={{ $('Limit').item.json.title }}",
+            "published_at": "={{ $('Limit').item.json.publishedAt }}",
+            "source": "={{ $('Limit').item.json.source }}",
+            "status": "rejected"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "published_at",
+              "displayName": "published_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "blogger_post_id",
+              "displayName": "blogger_post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -736,
+        688
+      ],
+      "id": "d84b4514-21b4-492d-898d-90d4dc5f311c",
+      "name": "Insert rejected"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "Aqc3r7aeE5yefto4",
+          "mode": "list",
+          "cachedResultName": "tech_news",
+          "cachedResultUrl": "/projects/2CiYhD3xOYuzzAq5/datatables/Aqc3r7aeE5yefto4"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Limit').item.json.url }}",
+            "title": "={{ $('Limit').item.json.title }}",
+            "published_at": "={{ $('Limit').item.json.publishedAt }}",
+            "source": "={{ $('Limit').item.json.source }}",
+            "status": "needs_review"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "published_at",
+              "displayName": "published_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "blogger_post_id",
+              "displayName": "blogger_post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -816,
+        928
+      ],
+      "id": "ceaec559-6faa-453d-9e40-8b544aa6f1a1",
+      "name": "Insert needs_review"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "Aqc3r7aeE5yefto4",
+          "mode": "list",
+          "cachedResultName": "tech_news",
+          "cachedResultUrl": "/projects/2CiYhD3xOYuzzAq5/datatables/Aqc3r7aeE5yefto4"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_url": "={{ $('Loop Over Items').item.json.url }}",
+            "title": "={{ $('Loop Over Items').item.json.title }}",
+            "published_at": "={{ $('Loop Over Items').item.json.publishedAt }}",
+            "source": "={{ $('Loop Over Items').item.json.source }}",
+            "status": "accept"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "published_at",
+              "displayName": "published_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "blogger_post_id",
+              "displayName": "blogger_post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -752,
+        176
+      ],
+      "id": "a5812f35-0938-46a1-8de5-016d77cec035",
+      "name": "Insert accept"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS 01 – TechCrunch",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 02 – The Verge",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 03 – Ars Technica",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 04 – Wired",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS 05 – GitHub Blog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS 02 – The Verge": {
+      "main": [
+        [
+          {
+            "node": "Merge 1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS 04 – Wired": {
+      "main": [
+        [
+          {
+            "node": "Merge 3",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS 01 – TechCrunch": {
+      "main": [
+        [
+          {
+            "node": "Merge 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS 03 – Ars Technica": {
+      "main": [
+        [
+          {
+            "node": "Merge 2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS 05 – GitHub Blog": {
+      "main": [
+        [
+          {
+            "node": "Merge 4",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge 1": {
+      "main": [
+        [
+          {
+            "node": "Merge 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge 2": {
+      "main": [
+        [
+          {
+            "node": "Merge 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge 3": {
+      "main": [
+        [
+          {
+            "node": "Merge 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge 4": {
+      "main": [
+        [
+          {
+            "node": "Filter Recent News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Recent News": {
+      "main": [
+        [
+          {
+            "node": "If row does not exist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If row does not exist": {
+      "main": [
+        [
+          {
+            "node": "Sort",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Extract Article Content",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTML Extract Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML Extract Metadata": {
+      "main": [
+        [
+          {
+            "node": "Merge 6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Article Content": {
+      "main": [
+        [
+          {
+            "node": "Remove Embed URL and Newsletter footer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI News Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge 6": {
+      "main": [
+        [
+          {
+            "node": "Merge 7",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI News Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News Eligibility Check": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "News Eligibility Check",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "News Eligibility Check",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge 7": {
+      "main": [
+        [
+          {
+            "node": "Source Find",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Article Validation": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "AI Fact Checker",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Retry Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Fact Checker",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser2": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Fact Checker",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Fact Checker": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Blogger Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "AI News Writer": {
+      "main": [
+        [
+          {
+            "node": "Article Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sort": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        []
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Insert accept",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert rejected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert needs_review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Embed URL and Newsletter footer": {
+      "main": [
+        [
+          {
+            "node": "Merge 6",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Initialize Retry": {
+      "main": [
+        [
+          {
+            "node": "AI News Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Retry Limit": {
+      "main": [
+        [
+          {
+            "node": "Increment Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Data Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Source Find": {
+      "main": [
+        [
+          {
+            "node": "Initialize Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Retry": {
+      "main": [
+        [
+          {
+            "node": "AI News Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        []
+      ]
+    },
+    "Update row(s)": {
+      "main": [
+        []
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "News Eligibility Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert accept": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge 7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert rejected": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert needs_review": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ce609246-98e3-4c20-8618-546c19544ca0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f24feb33155e8af9aa432ae6389f12e6f98dbf4aa4c37a4f1241aa251a1cfd0a"
+  },
+  "nodeGroups": [],
+  "id": "Eg07nA6lIjRwLE5H",
+  "tags": []
+}
